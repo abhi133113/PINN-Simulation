@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from typing import Optional
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
 
 app = FastAPI(title="PINN Pipeline API")
 
@@ -21,6 +22,10 @@ app.add_middleware(
 # Static mounts
 app.mount("/frontend", StaticFiles(directory="frontend", html=True), name="frontend")
 app.mount("/images", StaticFiles(directory="."), name="images")
+
+@app.get("/")
+async def root():
+    return RedirectResponse(url="/frontend/index.html")
 
 class PipelineConfig(BaseModel):
     tubing_id_inch: float
