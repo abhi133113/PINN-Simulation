@@ -65,7 +65,7 @@ async def run_pipeline(config: PipelineConfig):
     env["PYTHONUNBUFFERED"] = "1"
     
     async def log_generator():
-        scripts = ["data_prep_nn.py", "train_pinn.py", "validate_pinn.py"]
+        scripts = ["run_clean_dynamic_1_to_5.py", "data_prep_nn.py", "train_pinn.py", "validate_pinn.py"]
         
         for script in scripts:
             yield f"\n>>>> STARTING {script} <<<<\n".encode("utf-8")
@@ -101,7 +101,9 @@ async def get_results():
     # Ensure cache busting by appending a timestamp
     import time
     ts = int(time.time())
-    images = [f"/images/PINN_Val_Well-0{i}.png?t={ts}" for i in range(1, 6)]
+    images = [f"/images/Dynamic_RMSE_Chart.png?t={ts}"]
+    images += [f"/images/Well-0{i}_Dynamic_Proper_Results.png?t={ts}" for i in range(1, 6)]
+    images += [f"/images/PINN_Val_Well-0{i}.png?t={ts}" for i in range(1, 6)]
     
     # Read computed metrics directly
     try:
