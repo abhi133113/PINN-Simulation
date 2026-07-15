@@ -51,10 +51,14 @@
             
             <section class="results-section hidden" id="resultsSection">
                 <h2>Validation Results Dashboard</h2>
-                <div class="metrics-grid">
+                <div class="metrics-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem;">
                     <div class="metric-card">
-                        <h3>Global Metrics Overview</h3>
-                        <p class="score highlight">MAPE verified &lt; 10% tolerance threshold</p>
+                        <h3>Global MAPE (Accuracy Error)</h3>
+                        <p class="score highlight" id="mapeScore">--%</p>
+                    </div>
+                    <div class="metric-card">
+                        <h3>Global R² (Correlation)</h3>
+                        <p class="score highlight" id="r2Score">--</p>
                     </div>
                 </div>
                 <!-- Images will be inserted here dynamically -->

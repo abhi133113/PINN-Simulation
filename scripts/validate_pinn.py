@@ -74,6 +74,14 @@ def main():
     print(f"Pressure R^2:\t{r2_p:.4f}")
     print(f"Pressure MAPE:\t{mape_p:.2f}%")
     
+    import json
+    metrics = {
+        "r2": float(r2_p),
+        "mape": float(mape_p)
+    }
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'metrics.json'), 'w') as f:
+        json.dump(metrics, f)
+    
     # Plot per well
     wells = df['Well'].unique()
     for w in wells:

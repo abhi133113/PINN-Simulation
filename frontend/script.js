@@ -65,6 +65,11 @@ document.addEventListener("DOMContentLoaded", () => {
             const res = await fetch("/api/results");
             const data = await res.json();
             
+            if (data.metrics) {
+                document.getElementById('mapeScore').innerText = data.metrics.mape.toFixed(2) + '%';
+                document.getElementById('r2Score').innerText = data.metrics.r2.toFixed(4);
+            }
+            
             if (data.images && data.images.length > 0) {
                 resultsSection.classList.remove("hidden");
                 // Reveal with small stagger animation
