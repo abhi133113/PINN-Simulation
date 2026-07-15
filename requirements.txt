@@ -1,8 +1,7 @@
-fastapi
-uvicorn
+streamlit
 pandas
 numpy
 scipy
 matplotlib
-torch
+torch --index-url https://download.pytorch.org/whl/cpu
 openpyxl
