@@ -6,6 +6,7 @@
     <title>PINN Pipeline Executor</title>
     <link rel="stylesheet" href="styles.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
     <div class="glass-bg"></div>
@@ -16,22 +17,99 @@
         </header>
         
         <main>
-            <section class="card control-panel">
-                <h2>Parameters</h2>
-                <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem;">
-                    <div class="form-group" style="margin-bottom: 0;">
+            <!-- STEP 1: UPLOAD -->
+            <section class="card upload-panel" id="step1">
+                <h2>Step 1: Upload Your Data</h2>
+                <div class="upload-grid">
+                    <div class="upload-zone" id="drop-dev">
+                        <div class="icon">📄</div>
+                        <h3>Deviation Survey (.DEV)</h3>
+                        <p>Space-delimited text file (MD, X, Y, Z, TVD)</p>
+                        <input type="file" id="file-dev" accept=".dev" hidden>
+                        <button class="small-btn" onclick="document.getElementById('file-dev').click()">Select File</button>
+                        <a href="/api/download/sample/dev" class="sample-link">Download Sample</a>
+                        <div class="file-status"></div>
+                    </div>
+                    
+                    <div class="upload-zone" id="drop-csv">
+                        <div class="icon">📊</div>
+                        <h3>Sensor Data (.csv)</h3>
+                        <p>Needs 'MD' and 'Pressure' columns</p>
+                        <input type="file" id="file-csv" accept=".csv" hidden>
+                        <button class="small-btn" onclick="document.getElementById('file-csv').click()">Select File</button>
+                        <a href="/api/download/sample/csv" class="sample-link">Download Sample</a>
+                        <div class="file-status"></div>
+                    </div>
+                    
+                    <div class="upload-zone" id="drop-pvt">
+                        <div class="icon">📗</div>
+                        <h3>PVT Properties (.xlsx)</h3>
+                        <p>Excel EOS flash data export</p>
+                        <input type="file" id="file-pvt" accept=".xlsx,.xls" hidden>
+                        <button class="small-btn" onclick="document.getElementById('file-pvt').click()">Select File</button>
+                        <a href="/api/download/sample/pvt" class="sample-link">Download Sample</a>
+                        <div class="file-status"></div>
+                    </div>
+                </div>
+                <!-- Global format guidance -->
+                <div class="guidance-panel" id="format-guidance" style="display: none;">
+                    <h4>⚠️ Formatting Issues Detected</h4>
+                    <p id="guidance-text"></p>
+                </div>
+                <button id="validateBtn" class="primary-btn" disabled>
+                    <span class="btn-text">Validate & Preview Data</span>
+                    <div class="loader" id="valLoader" style="display: none;"></div>
+                </button>
+            </section>
+
+            <!-- STEP 2: VALIDATION & PREVIEW -->
+            <section class="card preview-panel hidden" id="step2">
+                <h2>Step 2: Data Validation & Preview</h2>
+                
+                <div class="validation-badges" id="valBadges"></div>
+                
+                <div class="preview-grid">
+                    <!-- Data tables -->
+                    <div class="data-table-container">
+                        <h3>Trajectory Preview (.DEV)</h3>
+                        <div class="table-scroll">
+                            <table id="dev-table"><thead></thead><tbody></tbody></table>
+                        </div>
+                    </div>
+                    <div class="data-table-container">
+                        <h3>Sensor Preview (.csv)</h3>
+                        <div class="table-scroll">
+                            <table id="csv-table"><thead></thead><tbody></tbody></table>
+                        </div>
+                    </div>
+                    
+                    <!-- Charts -->
+                    <div class="chart-container">
+                        <canvas id="chart-tvd"></canvas>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="chart-pressure"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <!-- STEP 3: EXECUTION -->
+            <section class="card control-panel" id="step3">
+                <h2>Step 3: Parameters & Execution</h2>
+                <div class="form-grid">
+                    <div class="form-group margin-0">
                         <label for="tubingDiameter">Tubing Diameter (in):</label>
                         <input type="number" id="tubingDiameter" step="0.01" value="2.99" min="0.5" max="10.0">
                     </div>
-                    <div class="form-group" style="margin-bottom: 0;">
+                    <div class="form-group margin-0">
                         <label for="thpInput">THP (psi):</label>
                         <input type="number" id="thpInput" step="1" value="150" min="0">
                     </div>
-                    <div class="form-group" style="margin-bottom: 0;">
+                    <div class="form-group margin-0">
                         <label for="gorInput">GOR (scf/stb):</label>
                         <input type="number" id="gorInput" step="1" value="200" min="0">
                     </div>
-                    <div class="form-group" style="margin-bottom: 0;">
+                    <div class="form-group margin-0">
                         <label for="wcInput">Water Cut (%):</label>
                         <input type="number" id="wcInput" step="1" value="40" min="0" max="100">
                     </div>
@@ -51,7 +129,7 @@
             
             <section class="results-section hidden" id="resultsSection">
                 <h2>Validation Results Dashboard</h2>
-                <div class="metrics-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem;">
+                <div class="metrics-grid">
                     <div class="metric-card">
                         <h3>Global MAPE (Accuracy Error)</h3>
                         <p class="score highlight" id="mapeScore">--%</p>

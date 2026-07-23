@@ -45,8 +45,16 @@ WC_INVERSION      = 0.45
 # Core Functions
 # ============================================================
 def build_deviation_grid(well_name, N_grid, depth_m_fallback):
-    dev_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', f'{well_name}.DEV')
-    if not os.path.exists(dev_file): dev_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', f'{well_name}.Dev')
+    upload_session_id = os.environ.get("UPLOAD_SESSION_ID")
+    upload_dir = os.environ.get("UPLOAD_DIR")
+    if upload_session_id and upload_dir:
+        session_dir = os.path.join(upload_dir, upload_session_id)
+        files = os.listdir(session_dir)
+        dev_f = next((f for f in files if f.lower().endswith('.dev')), f'{well_name}.DEV')
+        dev_file = os.path.join(session_dir, dev_f)
+    else:
+        dev_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', f'{well_name}.DEV')
+        if not os.path.exists(dev_file): dev_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', f'{well_name}.Dev')
 
     if os.path.exists(dev_file):
         df_dev, tvd_interp = data_parser.parse_deviation_survey(dev_file)

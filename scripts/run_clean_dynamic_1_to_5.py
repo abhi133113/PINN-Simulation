@@ -168,7 +168,17 @@ def main():
     print("Steady-State Simulation (RK4) — Upgraded — Wells 01–05")
     print("=" * 70)
 
-    pvt = PVTTable(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'PVT Export.xlsx'))
+    upload_session_id = os.environ.get("UPLOAD_SESSION_ID")
+    upload_dir = os.environ.get("UPLOAD_DIR")
+    if upload_session_id and upload_dir:
+        session_dir = os.path.join(upload_dir, upload_session_id)
+        files = os.listdir(session_dir)
+        pvt_file = next((f for f in files if f.lower().endswith('.xlsx') or f.lower().endswith('.xls')), 'PVT Export.xlsx')
+        pvt_path = os.path.join(session_dir, pvt_file)
+    else:
+        pvt_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'PVT Export.xlsx')
+        
+    pvt = PVTTable(pvt_path)
     results = []
 
     for well, params in WELLS_PARAMS.items():
@@ -182,10 +192,17 @@ def main():
         print(f"  Simulation: {elapsed:.1f}s | BHP={P_arr[-1]:.0f} psia | THP={P_arr[0]:.0f} psia")
 
         # Validate against field data
-        dev_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', f'{well}.DEV')
-        if not os.path.exists(dev_file):
-            dev_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', f'{well}.Dev')
-        csv_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', f'{well}.csv')
+        if upload_session_id and upload_dir:
+            dev_f = next((f for f in files if f.lower().endswith('.dev')), f'{well}.DEV')
+            csv_f = next((f for f in files if f.lower().endswith('.csv')), f'{well}.csv')
+            dev_file = os.path.join(session_dir, dev_f)
+            csv_file = os.path.join(session_dir, csv_f)
+        else:
+            dev_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', f'{well}.DEV')
+            if not os.path.exists(dev_file):
+                dev_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', f'{well}.Dev')
+            csv_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', f'{well}.csv')
+            
         df_field = data_parser.parse_well_data(csv_file)
         df_dev, tvd_field_interp = data_parser.parse_deviation_survey(dev_file)
 

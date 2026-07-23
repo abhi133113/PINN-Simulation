@@ -10,7 +10,18 @@ from run_clean_dynamic_1_to_5 import run_steady_state, WELLS_PARAMS
 
 def prepare_nn_data():
     print("Preparing Data for Physics-Informed Neural Network (PINN) via RK4 solver...")
-    pvt = PVTTable(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'PVT Export.xlsx'))
+    
+    upload_session_id = os.environ.get("UPLOAD_SESSION_ID")
+    upload_dir = os.environ.get("UPLOAD_DIR")
+    if upload_session_id and upload_dir:
+        session_dir = os.path.join(upload_dir, upload_session_id)
+        files = os.listdir(session_dir)
+        pvt_file = next((f for f in files if f.lower().endswith('.xlsx') or f.lower().endswith('.xls')), 'PVT Export.xlsx')
+        pvt_path = os.path.join(session_dir, pvt_file)
+    else:
+        pvt_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'PVT Export.xlsx')
+        
+    pvt = PVTTable(pvt_path)
     
     all_data = []
 
