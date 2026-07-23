@@ -101,7 +101,7 @@ async def validate_session(session_id: str):
                 "filename": dev_file,
                 "rows": len(df),
                 "columns": ["MD", "X", "Y", "Z", "TVD"],
-                "preview": df.head(10).to_dict(orient="records")
+                "preview": df.head(10).fillna("").to_dict(orient="records")
             }
         except Exception as e:
             validation_results['dev'] = {
@@ -232,11 +232,13 @@ async def get_preview_data(session_id: str):
                     data_start = i
                     break
             df = pd.read_csv(file_path, sep=r'\s+', skiprows=data_start, names=["MD", "X", "Y", "Z", "TVD"])
+            df_clean = df.dropna(subset=["MD", "TVD"])
+            
             # Downsample if too large, but for charts we can send up to 500 points
-            if len(df) > 500:
-                df = df.iloc[::len(df)//500]
-            dev_data["md"] = df["MD"].tolist()
-            dev_data["tvd"] = df["TVD"].tolist()
+            if len(df_clean) > 500:
+                df_clean = df_clean.iloc[::len(df_clean)//500]
+            dev_data["md"] = df_clean["MD"].tolist()
+            dev_data["tvd"] = df_clean["TVD"].tolist()
         except: pass
         
     if csv_file:
