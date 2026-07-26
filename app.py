@@ -32,6 +32,85 @@ app.mount("/images", StaticFiles(directory="."), name="images")
 UPLOAD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
+# ── Smart CSV Parser ──────────────────────────────────────────────────────
+import re
+
+def _smart_parse_csv(file_path: str):
+    """
+    Parse well-sensor CSVs that have non-standard layouts:
+      - Comment / blank rows before the real header
+      - Header row containing MD(m) and Pressure (psi) at an arbitrary offset
+      - Sidebar metadata (THP, GOR, WC, Tubing ID, Depth) embedded in extra columns
+    Returns (df, md_col, press_col, extracted_params) or raises ValueError.
+    """
+    # Patterns to match column names (case-insensitive)
+    MD_PATTERNS = re.compile(r'(?:^|\b)(MD|Measured\s*Depth|Depth)', re.IGNORECASE)
+    PRESS_PATTERNS = re.compile(r'(?:^|\b)(Pressure|Press|Pres)', re.IGNORECASE)
+
+    # ── Step 1: find header row by scanning raw text ──
+    raw_df = pd.read_csv(file_path, header=None, dtype=str, keep_default_na=False)
+    header_row_idx = None
+    md_col_idx = None
+    press_col_idx = None
+
+    for row_idx in range(min(10, len(raw_df))):  # only scan first 10 rows
+        for col_idx, cell in enumerate(raw_df.iloc[row_idx]):
+            cell_str = str(cell).strip()
+            if MD_PATTERNS.search(cell_str) and md_col_idx is None:
+                md_col_idx = col_idx
+                header_row_idx = row_idx
+            if PRESS_PATTERNS.search(cell_str) and press_col_idx is None:
+                press_col_idx = col_idx
+                if header_row_idx is None:
+                    header_row_idx = row_idx
+        if md_col_idx is not None and press_col_idx is not None:
+            break
+
+    if md_col_idx is None or press_col_idx is None:
+        raise ValueError("Could not find MD or Pressure columns in the first 10 rows.")
+
+    # ── Step 2: re-read using the detected header row ──
+    df = pd.read_csv(file_path, header=header_row_idx, dtype=str, keep_default_na=False)
+    columns = df.columns.tolist()
+
+    # Identify actual column names
+    md_col = columns[md_col_idx] if md_col_idx < len(columns) else None
+    press_col = columns[press_col_idx] if press_col_idx < len(columns) else None
+
+    if md_col is None or press_col is None:
+        raise ValueError("Column index mismatch after re-reading with detected header.")
+
+    # Convert to numeric (coerce non-numeric to NaN)
+    df[md_col] = pd.to_numeric(df[md_col], errors='coerce')
+    df[press_col] = pd.to_numeric(df[press_col], errors='coerce')
+
+    # ── Step 3: extract sidebar metadata ──
+    extracted_params = {}
+    for _, row in raw_df.iterrows():
+        row_vals = [str(v).strip().lower() for v in row]
+        row_raw = [str(v).strip() for v in row]
+        for i, val in enumerate(row_vals):
+            if 'thp' in val and i + 1 < len(row_raw):
+                try: extracted_params['thp_psi'] = float(row_raw[i + 1])
+                except: pass
+            if 'gor' in val and i + 1 < len(row_raw):
+                try: extracted_params['gor'] = float(row_raw[i + 1])
+                except: pass
+            if ('water cut' in val or val == 'wc' or 'wc,' in val) and i + 1 < len(row_raw):
+                try: extracted_params['wc'] = float(row_raw[i + 1].replace('%', ''))
+                except: pass
+            if 'liquid rate' in val and i + 1 < len(row_raw):
+                try: extracted_params['rate_blpd'] = float(row_raw[i + 1])
+                except: pass
+            if 'tubing id' in val and i + 1 < len(row_raw):
+                try: extracted_params['tubing_id_inch'] = float(re.sub(r'[^\d.]', '', row_raw[i + 1]))
+                except: pass
+            if 'tubing depth' in val and i + 1 < len(row_raw):
+                try: extracted_params['depth_m'] = float(re.sub(r'[^\d.]', '', row_raw[i + 1]))
+                except: pass
+
+    return df, md_col, press_col, extracted_params
+
 @app.get("/")
 async def root():
     return RedirectResponse(url="/frontend/index.html")
@@ -117,48 +196,29 @@ async def validate_session(session_id: str):
     if csv_file:
         try:
             file_path = os.path.join(session_dir, csv_file)
-            df = pd.read_csv(file_path)
-            
-            # Simple check for required columns
-            # Look for MD and Pressure
-            columns = df.columns.tolist()
-            md_col = next((c for c in columns if "MD" in c or "Depth" in c), None)
-            press_col = next((c for c in columns if "Pressure" in c.lower()), None)
-            
-            if not md_col or not press_col:
-                validation_results['csv'] = {
-                    "status": "warning",
-                    "filename": csv_file,
-                    "error": "Could not identify MD or Pressure columns.",
-                    "suggestion": "Ensure your CSV has columns that clearly state 'MD' (Measured Depth) and 'Pressure'."
-                }
-            else:
-                validation_results['csv'] = {
-                    "status": "valid",
-                    "filename": csv_file,
-                    "rows": len(df),
-                    "columns": columns,
-                    "preview": df.head(10).fillna("").to_dict(orient="records")
-                }
-                
-                # Try to extract parameters from common "sidebar" metadata if it exists
-                # Assuming the CSV has THP, GOR, WC somewhere, let's just make placeholders or try some simple parsing
-                for idx, row in df.iterrows():
-                    for col in columns:
-                        val = str(row[col]).lower()
-                        if 'thp' in val and 'psi' in val:
-                            try:
-                                extracted_params['thp_psi'] = float(row[columns[columns.index(col) + 1]])
-                            except: pass
-                        if 'gor' in val:
-                            try:
-                                extracted_params['gor'] = float(row[columns[columns.index(col) + 1]])
-                            except: pass
-                        if 'water cut' in val or 'wc' in val:
-                            try:
-                                extracted_params['wc'] = float(row[columns[columns.index(col) + 1]].replace('%',''))
-                            except: pass
-                            
+            df, md_col, press_col, csv_params = _smart_parse_csv(file_path)
+            extracted_params.update(csv_params)
+
+            # Build a clean preview with only MD + Pressure columns
+            preview_df = df[[md_col, press_col]].dropna().head(10)
+            # Rename for consistent frontend display
+            preview_df = preview_df.rename(columns={md_col: "MD (m)", press_col: "Pressure (psi)"})
+
+            validation_results['csv'] = {
+                "status": "valid",
+                "filename": csv_file,
+                "rows": int(df[[md_col, press_col]].dropna().shape[0]),
+                "columns": ["MD (m)", "Pressure (psi)"],
+                "preview": preview_df.fillna("").to_dict(orient="records")
+            }
+
+        except ValueError as ve:
+            validation_results['csv'] = {
+                "status": "warning",
+                "filename": csv_file,
+                "error": str(ve),
+                "suggestion": "Ensure your CSV has columns that clearly state 'MD' (Measured Depth) and 'Pressure'."
+            }
         except Exception as e:
             validation_results['csv'] = {
                 "status": "invalid",
@@ -244,15 +304,10 @@ async def get_preview_data(session_id: str):
     if csv_file:
         try:
             file_path = os.path.join(session_dir, csv_file)
-            df = pd.read_csv(file_path)
-            columns = df.columns.tolist()
-            md_col = next((c for c in columns if "MD" in c or "Depth" in c), None)
-            press_col = next((c for c in columns if "Pressure" in c.lower()), None)
-            if md_col and press_col:
-                # Clean NaNs
-                df_clean = df[[md_col, press_col]].dropna()
-                csv_data["md"] = df_clean[md_col].tolist()
-                csv_data["pressure"] = df_clean[press_col].tolist()
+            df, md_col, press_col, _ = _smart_parse_csv(file_path)
+            df_clean = df[[md_col, press_col]].dropna()
+            csv_data["md"] = df_clean[md_col].tolist()
+            csv_data["pressure"] = df_clean[press_col].tolist()
         except: pass
         
     return {"dev": dev_data, "csv": csv_data}
@@ -278,8 +333,8 @@ async def run_pipeline(config: PipelineConfig):
     
     custom_wells = {}
     for w in config.wells:
-        if w in base_wells:
-            w_data = base_wells[w].copy()
+        if w in base_wells or w == "Uploaded_Well":
+            w_data = base_wells[w].copy() if w in base_wells else base_wells["Well-01"].copy()
             w_data["tubing_id_inch"] = config.tubing_id_inch
             
             if config.thp_psi is not None:

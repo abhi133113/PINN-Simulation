@@ -265,76 +265,63 @@ def parse_cce_lab_data(filepath="CCE-K2.csv"):
 def parse_well_data(filepath="Well-01.csv"):
     """
     Parses Well CSV to extract MD vs Pressure profile.
-    Dynamically finds columns based on headers.
+    Dynamically finds columns based on headers, even if offset by comments.
     
     Returns:
         DataFrame: With columns ['MD_m', 'Pressure_psi', 'Pressure_bar']
     """
+    import re
     try:
-        df = pd.read_csv(filepath, header=None)
+        raw_df = pd.read_csv(filepath, header=None, dtype=str, keep_default_na=False)
     except Exception as e:
         print(f"Error reading {filepath}: {e}")
         return pd.DataFrame()
-    
-    # 1. Find the Header Row and Column Indices
-    header_row_idx = -1
-    md_col_idx = -1
-    pres_col_idx = -1
-    
-    # Scan first 20 rows
-    for i in range(min(20, len(df))):
-        row_str = df.iloc[i].astype(str).str.lower().tolist()
         
-        # Check identifying identifying keywords
-        for j, cell in enumerate(row_str):
-            if "md" in cell and "(m)" in cell:
-                md_col_idx = j
-            if "pressure" in cell and "psi" in cell:
-                pres_col_idx = j
-        
-        if md_col_idx != -1 and pres_col_idx != -1:
-            header_row_idx = i
+    MD_PATTERNS = re.compile(r'(?:^|\b)(MD|Measured\s*Depth|Depth)', re.IGNORECASE)
+    PRESS_PATTERNS = re.compile(r'(?:^|\b)(Pressure|Press|Pres)', re.IGNORECASE)
+
+    header_row_idx = None
+    md_col_idx = None
+    press_col_idx = None
+
+    for row_idx in range(min(10, len(raw_df))):
+        for col_idx, cell in enumerate(raw_df.iloc[row_idx]):
+            cell_str = str(cell).strip()
+            if MD_PATTERNS.search(cell_str) and md_col_idx is None:
+                md_col_idx = col_idx
+                header_row_idx = row_idx
+            if PRESS_PATTERNS.search(cell_str) and press_col_idx is None:
+                press_col_idx = col_idx
+                if header_row_idx is None:
+                    header_row_idx = row_idx
+        if md_col_idx is not None and press_col_idx is not None:
             break
-            
-    # Fallback to hardcoded indices if headers not found (for legacy/simple files)
-    if header_row_idx == -1:
-        # Check signatures of standard format (Row 2 usually has headers)
-        # Standard: Col 1=MD, Col 2=Pres
-        if len(df.columns) >= 3:
-             header_row_idx = 2
-             md_col_idx = 1
-             pres_col_idx = 2
-        else:
-             print(f"Warning: Could not identify headers in {filepath}")
-             return pd.DataFrame()
 
-    print(f"Parsed {filepath}: Headers at Row {header_row_idx}, MD Col {md_col_idx}, Pres Col {pres_col_idx}")
+    if md_col_idx is None or press_col_idx is None:
+        print(f"Warning: Could not identify headers in {filepath}")
+        return pd.DataFrame()
 
-    data = []
-    # Start reading data after header
-    for i in range(header_row_idx + 1, len(df)):
-        try:
-            row = df.iloc[i]
-            
-            # Robust extraction
-            if md_col_idx < len(row) and pres_col_idx < len(row):
-                # Handle non-numeric or empty cells gracefully
-                val_md = pd.to_numeric(row[md_col_idx], errors='coerce')
-                val_pres = pd.to_numeric(row[pres_col_idx], errors='coerce')
-                
-                if pd.notna(val_md) and pd.notna(val_pres):
-                    data.append({
-                        "MD_m": val_md,
-                        "Pressure_psi": val_pres,
-                        "Pressure_bar": val_pres * 0.0689476
-                    })
-        except Exception:
-            continue
+    print(f"Parsed {filepath}: Headers at Row {header_row_idx}, MD Col {md_col_idx}, Pres Col {press_col_idx}")
+
+    df_data = pd.read_csv(filepath, header=header_row_idx, dtype=str, keep_default_na=False)
+    cols = df_data.columns.tolist()
     
-    result_df = pd.DataFrame(data)
-    print(f"  Extracted {len(result_df)} valid points")
+    md_col = cols[md_col_idx] if md_col_idx < len(cols) else None
+    press_col = cols[press_col_idx] if press_col_idx < len(cols) else None
     
-    return result_df
+    if not md_col or not press_col:
+        return pd.DataFrame()
+
+    df_data[md_col] = pd.to_numeric(df_data[md_col], errors='coerce')
+    df_data[press_col] = pd.to_numeric(df_data[press_col], errors='coerce')
+    
+    # Drop rows without MD or Pressure, and copy to standard schema
+    clean_df = df_data[[md_col, press_col]].dropna().copy()
+    clean_df.rename(columns={md_col: 'MD_m', press_col: 'Pressure_psi'}, inplace=True)
+    clean_df['Pressure_bar'] = clean_df['Pressure_psi'] * 0.0689476
+    
+    print(f"  Extracted {len(clean_df)} valid points")
+    return clean_df
 
 
 def parse_deviation_survey(filepath):
