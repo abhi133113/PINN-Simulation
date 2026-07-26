@@ -118,6 +118,14 @@
                     <span class="btn-text">Execute Training Pipeline</span>
                     <div class="loader" id="btnLoader"></div>
                 </button>
+                
+                <!-- Progress Bar UI -->
+                <div class="progress-container hidden" id="pipelineProgressContainer">
+                    <p class="progress-status-text" id="progressStatusText">Initializing Pipeline...</p>
+                    <div class="progress-track">
+                        <div class="progress-fill" id="progressFillBar" style="width: 0%;"></div>
+                    </div>
+                </div>
             </section>
             
             <section class="card terminal-section">

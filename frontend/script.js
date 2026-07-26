@@ -13,6 +13,11 @@ document.addEventListener("DOMContentLoaded", () => {
     const wcInput = document.getElementById("wcInput");
     const btnText = document.querySelector(".btn-text");
 
+    // Progress Bar Elements
+    const pipelineProgressContainer = document.getElementById("pipelineProgressContainer");
+    const progressStatusText = document.getElementById("progressStatusText");
+    const progressFillBar = document.getElementById("progressFillBar");
+
     // Upload & Validation elements
     const validateBtn = document.getElementById("validateBtn");
     const valLoader = document.getElementById("valLoader");
@@ -264,6 +269,13 @@ document.addEventListener("DOMContentLoaded", () => {
         resultsSection.classList.add("hidden");
         chartsGallery.innerHTML = "";
         
+        // Reset and Reveal Progress
+        pipelineProgressContainer.classList.remove("hidden");
+        progressFillBar.style.width = "5%";
+        progressFillBar.classList.remove("error");
+        progressStatusText.classList.remove("error");
+        progressStatusText.innerText = "Initializing Pipeline Environment...";
+        
         const tDiameter = parseFloat(tubingInput.value);
         const pThp = parseFloat(thpInput.value);
         const pGor = parseFloat(gorInput.value);
@@ -300,6 +312,28 @@ document.addEventListener("DOMContentLoaded", () => {
                 const chunk = decoder.decode(value, { stream: true });
                 terminal.appendChild(document.createTextNode(chunk));
                 terminal.scrollTop = terminal.scrollHeight; // auto-scroll
+                
+                // Track progress from SSE stream markers
+                if (chunk.includes("run_clean_dynamic")) {
+                    progressFillBar.style.width = "25%";
+                    progressStatusText.innerText = "Executing RK4 Steady State Solver...";
+                } else if (chunk.includes("data_prep_nn")) {
+                    progressFillBar.style.width = "50%";
+                    progressStatusText.innerText = "Preparing Physics-Consistent Tensors...";
+                } else if (chunk.includes("train_pinn")) {
+                    progressFillBar.style.width = "75%";
+                    progressStatusText.innerText = "Training PINN Neural Network...";
+                } else if (chunk.includes("validate_pinn")) {
+                    progressFillBar.style.width = "90%";
+                    progressStatusText.innerText = "Running Validation Benchmarks...";
+                } else if (chunk.includes("ERROR IN")) {
+                    progressFillBar.classList.add("error");
+                    progressStatusText.classList.add("error");
+                    progressStatusText.innerText = "Pipeline Execution Failed!";
+                } else if (chunk.includes("PIPELINE FULLY COMPLETED")) {
+                    progressFillBar.style.width = "100%";
+                    progressStatusText.innerText = "Pipeline Complete. Fetching Results...";
+                }
             }
 
             // Pipeline finished, fetch results
@@ -307,6 +341,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
         } catch (error) {
             terminal.innerHTML += `\nError: ${error.message}\n`;
+            progressFillBar.classList.add("error");
+            progressStatusText.classList.add("error");
+            progressStatusText.innerText = "Network Error Occurred!";
         } finally {
             runBtn.disabled = false;
             loader.style.display = "none";
